@@ -1,0 +1,61 @@
+# Render Blueprint: one-click full-stack demo deployment.
+# Dashboard: New > Blueprint > connect the repo > Apply.
+# Free plan notes: the web service sleeps after 15 minutes idle, the free
+# Postgres database expires 30 days after creation, and Key Value is in-memory.
+# Celery runs eagerly inside the web service (no paid worker/beat needed).
+services:
+  - type: web
+    name: workpilot-ai
+    runtime: docker
+    plan: free
+    region: singapore
+    repo: https://github.com/Tauhid062/workpilot-ai
+    branch: main
+    dockerfilePath: ./docker/render.Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health/
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: DEBUG
+        value: "false"
+      - key: SECURE_COOKIES
+        value: "true"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: workpilot-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: workpilot-kv
+          property: connectionString
+      # Inline Celery so workflow actions and emails work without paid workers.
+      - key: CELERY_TASK_ALWAYS_EAGER
+        value: "true"
+      # Labelled test payments (no real money moves); swap to "off" or "stripe".
+      - key: PAYMENTS_MODE
+        value: simulated
+      # Public API explorer for portfolio visitors.
+      - key: API_DOCS
+        value: "true"
+      # Idempotently creates the demo accounts/workspace on every boot.
+      - key: SEED_DEMO
+        value: "true"
+      - key: LOG_LEVEL
+        value: INFO
+
+  - type: keyvalue
+    name: workpilot-kv
+    plan: free
+    region: singapore
+    ipAllowList: []  # private network only
+    maxmemoryPolicy: noeviction
+
+databases:
+  - name: workpilot-db
+    plan: free
+    region: singapore
+    postgresMajorVersion: "16"
+    ipAllowList: []  # private network only
